@@ -1,21 +1,126 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>P2P STUN Test</title>
+    <title>P2P Chat без сигнального сервера</title>
 </head>
 <body>
-    <h1>P2P WebRTC Connection with STUN</h1>
-    <textarea id="localConnection" rows="10" cols="40" placeholder="Ваш Offer/Answer (Локальное описание)"></textarea>
-    <textarea id="remoteConnection" rows="10" cols="40" placeholder="Offer/Answer от другого Пира (Удаленное описание)"></textarea>
-    <br>
-    <button onclick="createOffer()">Создать Offer</button>
-    <button onclick="processAnswer()">Обработать Answer</button>
-    <button onclick="processOffer()">Обработать Offer</button>
-    <button onclick="sendMessage()">Отправить сообщение</button>
-    <br>
-    <input type="text" id="messageInput" placeholder="Введите сообщение">
-    <div id="chatArea" style="border: 1px solid black; height: 200px; overflow-y: scroll; margin-top: 10px;"></div>
+    <h1>P2P Chat (ручная сигнализация)</h1>
 
-    <script src="app.js"></script>
+    <div id="connection-setup">
+        <h2>Шаг 1: Создать предложение (Peer A) или вставить предложение (Peer B)</h2>
+        <button onclick="createOffer()">Создать предложение (Offer)</button><br>
+        <textarea id="localDescription" rows="5" cols="60" readonly placeholder="Ваше SDP-описание (Offer/Answer) появится здесь"></textarea><br>
+        
+        <h2>Шаг 2: Вставить удаленное описание и подключиться</h2>
+        <textarea id="remoteDescription" rows="5" cols="60" placeholder="Вставьте SDP-описание удаленного пира сюда"></textarea><br>
+        <button onclick="processDescription()">Подключиться / Отправить ответ</button>
+    </div>
+
+    <div id="chat" style="display: none;">
+        <h2>Чат</h2>
+        <div id="messages" style="height: 200px; border: 1px solid black; padding: 10px; overflow-y: scroll;"></div><br>
+        <input type="text" id="messageInput" placeholder="Введите сообщение...">
+        <button onclick="sendMessage()">Отправить</button>
+    </div>
+
+    <script>
+        let localConnection;
+        let dataChannel;
+        const configuration = {
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] // Публичный STUN-сервер Google
+        };
+
+        // Инициализация
+        function initialize() {
+            localConnection = new RTCPeerConnection(configuration);
+
+            localConnection.onicecandidate = ({ candidate }) => {
+                // После сбора всех ICE-кандидатов, полное описание будет доступно
+                if (candidate === null) {
+                    document.getElementById('localDescription').value = JSON.stringify(localConnection.localDescription);
+                }
+            };
+
+            // Для принимающего пира (Peer B), который получит канал данных
+            localConnection.ondatachannel = (event) => {
+                dataChannel = event.channel;
+                setupChannelListeners();
+                document.getElementById('chat').style.display = 'block';
+                document.getElementById('connection-setup').style.display = 'none';
+            };
+        }
+
+        // Создание предложения (Peer A)
+        async function createOffer() {
+            initialize();
+            dataChannel = localConnection.createDataChannel("chatChannel");
+            setupChannelListeners();
+            const offer = await localConnection.createOffer();
+            await localConnection.setLocalDescription(offer);
+            // Ожидаем сбора кандидатов (onicecandidate выше обновит textarea)
+        }
+
+        // Обработка описаний (Peer B вставляет Offer, затем Peer A вставляет Answer)
+        async function processDescription() {
+            if (!localConnection) initialize();
+            const remoteDescription = JSON.parse(document.getElementById('remoteDescription').value);
+            await localConnection.setRemoteDescription(new RTCSessionDescription(remoteDescription));
+
+            // Если это Offer от Peer A, Peer B должен создать Answer
+            if (localConnection.remoteDescription.type === 'offer') {
+                const answer = await localConnection.createAnswer();
+                await localConnection.setLocalDescription(answer);
+                // Ожидаем сбора кандидатов (onicecandidate выше обновит textarea)
+            }
+            
+            // После установки соединения показываем чат
+            // В идеале, это должно происходить по событию onopen канала данных,
+            // но для простоты примера сделаем так.
+            // onopen сработает автоматически после обмена данными.
+        }
+
+        // Настройка обработчиков канала данных
+        function setupChannelListeners() {
+            dataChannel.onopen = (event) => {
+                console.log('Канал данных открыт');
+                document.getElementById('chat').style.display = 'block';
+                document.getElementById('connection-setup').style.display = 'none';
+                addMessage('Соединение установлено!', 'system');
+            };
+            dataChannel.onmessage = (event) => {
+                addMessage(event.data, 'remote');
+            };
+            dataChannel.onclose = (event) => {
+                console.log('Канал данных закрыт');
+                addMessage('Соединение закрыто.', 'system');
+            };
+            dataChannel.onerror = (error) => {
+                console.error('Ошибка канала данных:', error);
+            };
+        }
+
+        // Отправка сообщения
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value;
+            if (message && dataChannel && dataChannel.readyState === 'open') {
+                dataChannel.send(message);
+                addMessage(message, 'local');
+                input.value = '';
+            }
+        }
+
+        // Добавление сообщения в интерфейс
+        function addMessage(message, type) {
+            const messagesDiv = document.getElementById('messages');
+            const p = document.createElement('p');
+            p.textContent = message;
+            p.style.color = (type === 'local' ? 'blue' : (type === 'remote' ? 'green' : 'black'));
+            messagesDiv.appendChild(p);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+    </script>
 </body>
 </html>
+
