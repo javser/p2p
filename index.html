@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>P2P STUN Test</title>
+</head>
+<body>
+    <h1>P2P WebRTC Connection with STUN</h1>
+    <textarea id="localConnection" rows="10" cols="40" placeholder="Ваш Offer/Answer (Локальное описание)"></textarea>
+    <textarea id="remoteConnection" rows="10" cols="40" placeholder="Offer/Answer от другого Пира (Удаленное описание)"></textarea>
+    <br>
+    <button onclick="createOffer()">Создать Offer</button>
+    <button onclick="processAnswer()">Обработать Answer</button>
+    <button onclick="processOffer()">Обработать Offer</button>
+    <button onclick="sendMessage()">Отправить сообщение</button>
+    <br>
+    <input type="text" id="messageInput" placeholder="Введите сообщение">
+    <div id="chatArea" style="border: 1px solid black; height: 200px; overflow-y: scroll; margin-top: 10px;"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
